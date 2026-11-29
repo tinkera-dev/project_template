@@ -69,14 +69,42 @@ gh label create ai-assisted -f -c BFD4F2
 for s in XS S M L XL XXL; do gh label create "size:$s" -f -c C7DEF8; done
 ```
 
-## 5. 分支保护（P5 的核心，提前预告）
+## 5. 邀请协作者（nutsjian：同仓库分支 PR 模式）
 
-Settings → Branches → Add branch protection rule for `main`：
-- Require a pull request before merging
-- Required approvals: 1（anomalycode777 的人工终审）
-- 不勾选 "Automatically approve" 类自动化；AI review 是 advisory，不作为必需 check
+仓库 Settings → Collaborators → **Add people** → 输入 `nutsjian` → 邀请（Write 权限）。
 
-## 6. 验证流水线
+nutsjian 的协作模式：直接在仓库里开分支 → 推分支 → 开 PR（分支保护会禁止直推 main）。产品决策按 AGENTS.md 在会话中完成，建议加入免 gate 名单（见 §3）。
+
+## 6. 准备 tinkera-dev 的 fork（外部贡献者模式）
+
+用 tinkera-dev 账号在 GitHub 网页上 Fork `zinkera/project_template`，然后本地：
+
+```bash
+# 本地已为 tinkera-dev 配好身份（~/.gitconfig-tinkera-dev + github_tinkera_dev 密钥）
+git clone git@github.com:tinkera-dev/project_template.git
+cd project_template
+git remote add upstream git@github.com:zinkera/project_template.git
+git fetch upstream && git switch -c fix/<topic> upstream/main
+```
+
+tinkera-dev 的 PR 走**完整贡献者流程**：gate 门禁、AI 首审、size 标签全部适用——这正是演练目的。
+
+## 7. 分支保护（维护者必配）
+
+Settings → Branches → Add branch ruleset（或 classic branch protection rule）for `main`：
+
+| 设置 | 值 | 原因 |
+|---|---|---|
+| Require a pull request before merging | ✅ | 一切变更走 PR，禁止直推 |
+| Required approvals | **1** | anomalycode777 的人工终审 |
+| Require review from Code Owners | 可选 ✅ | CODEOWNERS 已配置 `* @anomalycode777` |
+| Dismiss stale approvals on new commits | ✅ | 新 push 作废旧 approval，证据必须对齐最终 HEAD |
+| Require approval from collaborators only | 默认 | AI review 是 advisory，不作为必需 check |
+| Do not allow bypassing the above settings | 维护者自行权衡 | 完全锁死 vs 保留紧急直推通道 |
+
+> 注意：不要把任何 workflow/AGI check 设为 "Required"——AI review 是咨询性的，强制通过会违背"AI 意见不卡 PR"的设计。
+
+## 8. 验证流水线
 
 全部配置后，用一个测试 issue + PR 走一遍：
 

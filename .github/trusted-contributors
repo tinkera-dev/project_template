@@ -1,3 +1,5 @@
 # trusted-contributors：免 contribution gate 的信任名单（每行一个 GitHub 用户名）
 # 名单中的账号提交 PR 时跳过 issue 门禁（bug/feature 双轨检查），但仍走完整的 review 流程。
 # 维护者按贡献记录邀请加入；被移出名单不另行通知。
+nutsjian
+

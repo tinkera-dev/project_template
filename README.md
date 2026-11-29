@@ -1,0 +1,105 @@
+# project_template
+
+基于 **Vite + React 19 + TypeScript + Tailwind CSS 4** 的现代前端项目模板，内置 **zustand** 状态管理与 **zod** 数据校验示例。
+
+## 技术栈
+
+| 类别 | 技术 | 版本 |
+|------|------|------|
+| 包管理器 | [bun](https://bun.sh) | ≥ 1.3 |
+| 构建工具 | [Vite](https://vite.dev) | 7.x |
+| UI 框架 | [React](https://react.dev) | 19.x |
+| 语言 | [TypeScript](https://www.typescriptlang.org)（strict 模式） | 5.9 |
+| 样式 | [Tailwind CSS](https://tailwindcss.com)（`@tailwindcss/vite` 插件） | 4.x |
+| 状态管理 | [zustand](https://zustand.docs.pmnd.rs) | 5.x |
+| 数据校验 | [zod](https://zod.dev) | 4.x |
+
+## 快速开始
+
+```bash
+# 安装依赖
+bun install
+
+# 启动开发服务器（默认 http://localhost:5173）
+bun run dev
+
+# 类型检查 + 生产构建（输出到 dist/）
+bun run build
+
+# 本地预览生产构建
+bun run preview
+```
+
+## 项目结构
+
+```
+.
+├── index.html              # Vite 入口 HTML
+├── vite.config.ts          # Vite 配置（react + tailwindcss 插件）
+├── tsconfig.json           # TypeScript 配置（strict，单文件方案）
+├── src/
+│   ├── main.tsx            # React 入口（StrictMode）
+│   ├── App.tsx             # 根组件（Tailwind 样式示例）
+│   ├── store.ts            # zustand store + zod schema 校验示例
+│   ├── index.css           # Tailwind CSS 4 入口（@import "tailwindcss"）
+│   └── vite-env.d.ts       # Vite 类型声明
+└── .gitignore              # 排除 node_modules、dist、.opencode 等
+```
+
+## 使用示例
+
+### zustand 状态管理（`src/store.ts`）
+
+```ts
+import { create } from 'zustand'
+
+export const useCounterStore = create((set) => ({
+  count: 0,
+  increment: () => set((state) => ({ count: state.count + 1 })),
+}))
+```
+
+组件中直接调用 hook 即可订阅状态：
+
+```tsx
+const { count, increment } = useCounterStore()
+```
+
+### zod 数据校验
+
+```ts
+import { z } from 'zod'
+
+const counterSchema = z.object({
+  count: z.number().int().min(0),
+})
+
+const result = counterSchema.safeParse({ count: 1 })
+if (result.success) {
+  // result.data 类型安全
+}
+```
+
+### Tailwind CSS 4
+
+Tailwind 4 通过 `@tailwindcss/vite` 插件集成，无需 `tailwind.config.js`，样式入口只需一行：
+
+```css
+@import "tailwindcss";
+```
+
+在 JSX 中直接使用原子类：
+
+```tsx
+<button className="rounded-lg bg-blue-600 px-5 py-2.5 text-white">按钮</button>
+```
+
+## 提交规范
+
+本项目遵循 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/) 规范：
+
+```
+<type>(<scope>): <description>
+
+Types: feat | fix | docs | style | refactor | perf | test | build | ci | chore | revert
+```

@@ -1,0 +1,36 @@
+name: Stale
+
+# 维护卫生（docs/labels.md）：28 天无活动标 stale，再 7 天无活动自动关闭。
+# 一条评论即可让 PR/issue 复活。维护者 pin 的内容豁免。
+
+on:
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  pull-requests: write
+
+jobs:
+  stale:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/stale@v9
+        with:
+          days-before-stale: 28
+          days-before-close: 7
+          stale-issue-label: stale
+          stale-pr-label: stale
+          exempt-issue-labels: accepted,in-house,pinned
+          exempt-pr-labels: review:ready,pinned
+          stale-issue-message: >
+            这个 issue 已经 28 天没有活动。如果仍然相关，请评论说明现状；
+            7 天后仍无活动将自动关闭（关闭后随时可以重新打开）。
+          stale-pr-message: >
+            这个 PR 已经 28 天没有活动。请更新证据至当前 HEAD 或评论说明进度；
+            7 天后仍无活动将自动关闭（关闭后随时可以重新打开）。
+          close-issue-message: "因 35 天无活动自动关闭。如果问题仍然存在，欢迎重新打开或提交新 issue。"
+          close-pr-message: "因 35 天无活动自动关闭。如果继续这项工作，欢迎重新打开。"
+          labels-to-remove-when-stale: []
+          operations-per-run: 60

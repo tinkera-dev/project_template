@@ -1,0 +1,141 @@
+name: PR review (AI first-pass)
+
+# AI 首审流水线（CONTRIBUTING.md §七 / docs/labels.md）：
+# - 策略文件变更自动跳过 AI 审查（review:human-required）——自动化不能批准对自身规则的修改
+# - verdict 四档（PASS / NEEDS_EVIDENCE / BLOCKED / HUMAN_REVIEW_REQUIRED），advisory：
+#   永远不让 workflow 失败，readiness 只通过 review:ready 标签表达
+# - verdict 防伪：marker 必须是评论最后一行，格式/元数据三方校验，违规 → review:automation-failed
+# - 节流：同 PR 15 分钟内已有首审评论的 push 跳过（防刷爆）
+#
+# 评论身份来自 REVIEW_TOKEN（tinkera-review 的 PAT）；未配置时回退 GITHUB_TOKEN。
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  REVIEW_TOKEN: ${{ secrets.REVIEW_TOKEN || secrets.GITHUB_TOKEN }}
+  PR_NUMBER: ${{ github.event.pull_request.number }}
+  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Evaluate policy files
+        id: gate
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node .github/scripts/pr-gate.cjs gate
+
+      - name: Skip AI review for policy changes
+        if: steps.gate.outputs.policy == 'true'
+        env:
+          GH_TOKEN: ${{ env.REVIEW_TOKEN }}
+        run: |
+          gh label create review:human-required -f -c F9D0C4 \
+            --description "策略文件变更，AI 审查无权批准，需维护者人工审查"
+          gh pr comment "$PR_NUMBER" --body "🛡️ 本 PR 含策略文件变更，**自动跳过 AI 首审**（信任边界：自动化不能审查自己的规则）。等待维护者人工审查。"
+
+      - name: Throttle push bursts (15 min)
+        if: steps.gate.outputs.policy != 'true' && github.event.action == 'synchronize'
+        id: throttle
+        env:
+          GH_TOKEN: ${{ env.REVIEW_TOKEN }}
+        run: |
+          BOT_LOGIN=$(gh api user --jq .login)
+          LAST=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments?per_page=100" \
+            --jq "[.[] | select(.user.login == \"$BOT_LOGIN\" and (.body | contains(\"project_template-ai-review\")))] | last | .created_at // empty")
+          if [ -n "$LAST" ]; then
+            LAST_TS=$(date -d "$LAST" +%s)
+            NOW_TS=$(date +%s)
+            AGE=$(( (NOW_TS - LAST_TS) / 60 ))
+            if [ "$AGE" -lt 15 ]; then
+              echo "skip=true"; echo "skip=true" >> "$GITHUB_OUTPUT"
+              echo "last AI review was ${AGE} min ago — throttled"
+            fi
+          fi
+
+      - name: Fetch PR diff and metadata
+        if: steps.gate.outputs.policy != 'true' && steps.throttle.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ env.REVIEW_TOKEN }}
+        run: |
+          gh pr diff "$PR_NUMBER" > diff.txt
+          AUTHOR=$(gh pr view "$PR_NUMBER" --json author --jq .author.login)
+          {
+            echo "PR_TITLE<<EOF_MAKER"
+            gh pr view "$PR_NUMBER" --json title --jq .title
+            echo "EOF_MAKER"
+            echo "PR_BODY<<EOF_MAKER"
+            gh pr view "$PR_NUMBER" --json body --jq .body
+            echo "EOF_MAKER"
+            echo "PR_AUTHOR=$AUTHOR"
+          } >> "$GITHUB_ENV"
+
+      - name: Run AI review
+        if: steps.gate.outputs.policy != 'true' && steps.throttle.outputs.skip != 'true'
+        id: ai
+        env:
+          ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
+          REVIEW_MODEL: ${{ vars.REVIEW_MODEL }}
+          ZHIPU_BASE: ${{ vars.ZHIPU_BASE }}
+        run: node .github/scripts/pr-review.cjs; echo "exit=$?" >> "$GITHUB_OUTPUT"
+
+      - name: Handle automation failure
+        if: steps.gate.outputs.policy != 'true' && steps.throttle.outputs.skip != 'true' && steps.ai.outputs.exit != '0'
+        env:
+          GH_TOKEN: ${{ env.REVIEW_TOKEN }}
+        run: |
+          gh label create review:automation-failed -f -c B60205 \
+            --description "AI 审查未通过防伪校验或基础设施失败，本次审查作废"
+          gh pr edit "$PR_NUMBER" --add-label review:automation-failed
+          BODY="⚠️ AI 首审未能产出有效的 verdict（防伪校验失败或基础设施错误），本次审查作废。维护者可直接人工审查。"
+          if [ -f review-raw.txt ]; then
+            BODY="$BODY
+
+          <details><summary>原始输出（供排查）</summary>
+
+          \`\`\`
+          $(head -c 4000 review-raw.txt)
+          \`\`\`
+          </details>"
+          fi
+          gh pr comment "$PR_NUMBER" --body "$BODY"
+
+      - name: Post review and apply verdict labels
+        if: steps.gate.outputs.policy != 'true' && steps.throttle.outputs.skip != 'true' && steps.ai.outputs.exit == '0'
+        env:
+          GH_TOKEN: ${{ env.REVIEW_TOKEN }}
+        run: |
+          VERDICT=$(cat review-verdict.txt)
+          gh pr comment "$PR_NUMBER" --body-file review-comment.md
+
+          remove() { gh pr edit "$PR_NUMBER" --remove-label "$1" 2>/dev/null || true; }
+          for l in review:ready review:blocked needs-evidence review:automation-failed; do remove "$l"; done
+
+          case "$VERDICT" in
+            PASS)
+              gh label create review:ready -f -c 0E8A16 --description "AI 首审 PASS，进入维护者终审队列"
+              gh pr edit "$PR_NUMBER" --add-label review:ready ;;
+            NEEDS_EVIDENCE)
+              gh label create needs-evidence -f -c FBCA04 --description "AI 首审：缺验证结果 / live run / 截图"
+              gh pr edit "$PR_NUMBER" --add-label needs-evidence ;;
+            BLOCKED)
+              gh label create review:blocked -f -c D93F0B --description "AI 首审发现阻断性问题（advisory）"
+              gh pr edit "$PR_NUMBER" --add-label review:blocked ;;
+            HUMAN_REVIEW_REQUIRED)
+              gh label create review:human-required -f -c F9D0C4 --description "超出 AI 判断权，需维护者人工审查"
+              gh pr edit "$PR_NUMBER" --add-label review:human-required ;;
+          esac

@@ -1,0 +1,115 @@
+name: PR intake
+
+# Contribution gate (CONTRIBUTING.md §二): bidirectional, fully automatic.
+# - PR without a linked bug/accepted-feature issue → closed + `needs-accepted-issue`
+# - Issue labeled `accepted` → gate-closed PRs linking it are reopened automatically
+# - Size labels (XS→XXL, tests/lockfiles/i18n excluded) + evidence-in-branch detection
+#
+# Safety: pull_request_target runs in the BASE context. This workflow only reads
+# PR metadata via the API and never checks out or executes PR code.
+
+on:
+  pull_request_target:
+    types: [opened, edited, reopened, synchronize]
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: intake-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    if: github.event_name == 'pull_request_target'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Evaluate gate
+        id: gate
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node .github/scripts/pr-gate.cjs gate
+
+      - name: Auto-close PR without valid issue link
+        if: steps.gate.outputs.gate == 'fail'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REASON: ${{ steps.gate.outputs.reason }}
+        run: |
+          gh label create needs-accepted-issue -f -c E99695 \
+            --description "PR 未链接 bug report 或 accepted feature request"
+          gh pr close "$PR_NUMBER" --label needs-accepted-issue --comment "$(cat <<EOF
+          **Contribution gate：本 PR 已自动关闭。**
+
+          原因：${REASON}
+
+          本项目采用双轨贡献规则（见 CONTRIBUTING.md）：
+
+          - **Bug fix** —— 零门槛：开一个 bug report（或用已有的），在 PR 描述里写 \`Fixes #N\`，无需等待任何人
+          - **New feature** —— 开 feature request 并等待维护者标记 \`accepted\`；**accept 的瞬间本 PR 会自动重新打开**
+          - 文档 / 测试类 PR 不需要 issue
+
+          完成上述任一条件后重新打开本 PR 或重新提交即可。
+          EOF
+          )"
+
+      - name: Mark policy files as human-review only
+        if: steps.gate.outputs.policy == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh label create review:human-required -f -c F9D0C4 \
+            --description "策略文件变更，AI 审查无权批准，需维护者人工审查"
+          gh pr edit "$PR_NUMBER" --add-label review:human-required
+          gh pr comment "$PR_NUMBER" --body "本 PR 修改了策略文件（AGENTS.md / CONTRIBUTING / workflows / CODEOWNERS / .agents/**）。按信任边界规则，**自动化审查无权批准对自身规则的修改**，此 PR 只接受维护者人工审查（CONTRIBUTING.md §七）。"
+
+      - name: Apply size label
+        if: steps.gate.outputs.gate == 'pass'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          node .github/scripts/pr-gate.cjs classify > classify.txt
+          SIZE=$(grep -o '^size=.*' classify.txt | cut -d= -f2)
+          for old in size:XS size:S size:M size:L size:XL size:XXL; do
+            gh pr edit "$PR_NUMBER" --remove-label "$old" 2>/dev/null || true
+          done
+          gh label create "$SIZE" -f -c C7DEF8 --description "PR 体积分级（tests/lockfile/i18n 不计）"
+          gh pr edit "$PR_NUMBER" --add-label "$SIZE"
+
+      - name: Detect evidence committed in branch
+        if: steps.gate.outputs.gate == 'pass'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          node .github/scripts/pr-gate.cjs classify > classify.txt
+          FILES=$(grep -o '^evidence_files=.*' classify.txt | cut -d= -f2-)
+          if [ -n "$FILES" ] && [ "$FILES" != "evidence_files=" ]; then
+            gh label create evidence-in-branch -f -c DDB814 \
+              --description "证据（截图/日志）被提交进了分支，应放在 PR 描述"
+            gh pr edit "$PR_NUMBER" --add-label evidence-in-branch
+            gh pr comment "$PR_NUMBER" --body "检测到分支中提交了证据文件：${FILES}
+
+          证据必须放在 **PR 描述**里，不要提交进仓库——它们会污染之后的每一次 clone（CONTRIBUTING.md §五）。请移除这些文件并把证据贴到描述中。"
+          fi
+
+  reopen-on-accept:
+    if: github.event_name == 'issues' && github.event.label.name == 'accepted'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reopen gate-closed PRs linking this issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: node .github/scripts/pr-gate.cjs reopen "$ISSUE_NUMBER"

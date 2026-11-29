@@ -1,0 +1,86 @@
+# CI 配置指引（secrets 与账号）
+
+> 本文档记录让 P4 自动化流水线跑起来所需的一次性配置。全部在 GitHub 网页上操作，约 10 分钟。
+
+## 角色回顾
+
+| 账号 | 角色 | 在 CI 中的体现 |
+|---|---|---|
+| anomalycode777 | 维护者（人工终审 merge） | CODEOWNERS、分支保护审批人 |
+| tinkera-review | AI Review 身份 | `REVIEW_TOKEN` secret，发布首审评论与 review:* 标签 |
+| tinkera-dev | 外部贡献者（Fork + PR） | fork 后提 PR，被 gate 与 AI review 正常处理 |
+| nutsjian | 协作者（同仓库分支 PR） | 建议加入 trusted-contributors 免 gate（见下） |
+
+## 1. 配置 `REVIEW_TOKEN`（tinkera-review 的 PAT）
+
+1. 用 tinkera-review 登录 GitHub → Settings → Developer settings → **Personal access tokens → Fine-grained tokens** → Generate new token
+2. Repository access：Only select repositories → `zinkera/project_template`
+3. Permissions：
+   - Pull requests: **Read and write**（发评论、打标签）
+   - Issues: **Read and write**（标签属于 issue 系统）
+   - Contents: **Read**
+4. 生成后复制 token（只显示一次）
+
+仓库侧：Settings → Secrets and variables → **Actions → New repository secret**
+- Name: `REVIEW_TOKEN`
+- Secret: 粘贴 token
+
+> 未配置时流水线仍可运行，但评论将以 `github-actions[bot]` 身份发布（AI Review 体验降级）。
+
+## 2. 配置 `ZHIPU_API_KEY`（AI 首审的模型调用）
+
+仓库 Settings → Secrets and variables → Actions → New repository secret
+- Name: `ZHIPU_API_KEY`
+- Secret: 智谱开放平台的 API Key（open.bigmodel.cn）
+
+可选变量（Variables 标签页，非必须）：
+- `REVIEW_MODEL`：默认 `glm-4.7-flash`，可改为任意 OpenAI 兼容模型名
+- `ZHIPU_BASE`：默认 `https://open.bigmodel.cn/api/paas/v4`，兼容 OpenAI 协议的其他端点也可
+
+> ⚠️ 任何 key 只放 Secrets，绝不进代码或文档。`.opencode/opencode.json` 是本地文件且被 gitignore，不要把它提交。
+
+## 3. 把 nutsjian 加入免 gate 名单（可选，建议）
+
+协作者的产品决策在会话中完成（AGENTS.md → PR Handoff），通常不需要走 accepted 门。编辑 `.github/trusted-contributors`，追加一行：
+
+```
+nutsjian
+```
+
+tinkera-dev 模拟的是**外部贡献者**，保持不在名单中，让它的 PR 走完整 gate 流程。
+
+## 4. 标签预创建（可选）
+
+工作流会在首次使用时自动创建缺失的标签（`gh label create -f`）。如果想先手工建齐，可在本地执行：
+
+```bash
+gh label create needs-accepted-issue -f -c E99695
+gh label create review:ready -f -c 0E8A16
+gh label create review:human-required -f -c F9D0C4
+gh label create review:blocked -f -c D93F0B
+gh label create needs-evidence -f -c FBCA04
+gh label create review:automation-failed -f -c B60205
+gh label create evidence-in-branch -f -c DDB814
+gh label create root-cause:found -f -c 1D76DB
+gh label create accepted -f -c 0E8A16
+gh label create needs-reporter -f -c FBCA04
+gh label create maintenance -f -c D4C5F9
+gh label create ai-assisted -f -c BFD4F2
+for s in XS S M L XL XXL; do gh label create "size:$s" -f -c C7DEF8; done
+```
+
+## 5. 分支保护（P5 的核心，提前预告）
+
+Settings → Branches → Add branch protection rule for `main`：
+- Require a pull request before merging
+- Required approvals: 1（anomalycode777 的人工终审）
+- 不勾选 "Automatically approve" 类自动化；AI review 是 advisory，不作为必需 check
+
+## 6. 验证流水线
+
+全部配置后，用一个测试 issue + PR 走一遍：
+
+1. tinkera-dev fork 仓库 → 开一个 bug issue（或让维护者开）
+2. fork 分支修 bug → PR 描述写 `Fixes #N`
+3. 观察：pr-intake 打 size 标签 → pr-review 以 tinkera-review 身份发首审 → verdict 标签
+4. anomalycode777 在 `review:ready` 队列里终审 merge

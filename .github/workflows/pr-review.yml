@@ -88,9 +88,10 @@ jobs:
         if: steps.gate.outputs.policy != 'true' && steps.throttle.outputs.skip != 'true'
         id: ai
         env:
-          ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
-          REVIEW_MODEL: ${{ vars.REVIEW_MODEL }}
-          ZHIPU_BASE: ${{ vars.ZHIPU_BASE }}
+          AI_API_KEY: ${{ secrets.AI_API_KEY }}
+          AI_PROVIDER: ${{ vars.AI_PROVIDER }}
+          AI_MODEL: ${{ vars.AI_MODEL }}
+          AI_BASE_URL: ${{ vars.AI_BASE_URL }}
         run: node .github/scripts/pr-review.cjs; echo "exit=$?" >> "$GITHUB_OUTPUT"
 
       - name: Handle automation failure

@@ -2,8 +2,22 @@
 /**
  * AI first-pass PR review for project_template (run inside pr-review workflow).
  *
- * Calls an OpenAI-compatible chat completion endpoint (default: Zhipu bigmodel)
- * with the PR diff plus repository rules, then enforces the verdict contract:
+ * Provider-agnostic: speaks two protocols.
+ *   - openai-compatible: POST {base}/chat/completions, Bearer auth
+ *     (zhipu / deepseek / openai / openrouter / moonshot / ollama / vllm ...)
+ *   - anthropic:         POST {base}/v1/messages, x-api-key + anthropic-version
+ *
+ * Configuration (workflow env / repo Variables + Secrets):
+ *   AI_API_KEY   secret  — the provider's API key
+ *   AI_PROVIDER  var     — preset name: zhipu | deepseek | openai | anthropic |
+ *                          openai-compatible (default: zhipu)
+ *   AI_BASE_URL  var     — overrides the preset endpoint
+ *   AI_MODEL     var     — overrides the preset model
+ *
+ * Cross-model discipline (AGENTS.md 体系): prefer pointing this review at a
+ * different vendor/model than the one that wrote the code.
+ *
+ * Verdict contract:
  *   - the LAST non-empty line must be exactly `**Verdict: <one of four>**`
  *   - metadata (reviewed HEAD sha, model) recorded as an HTML comment
  *
@@ -19,13 +33,36 @@ const fs = require("node:fs");
 const PR = process.env.PR_NUMBER;
 const REPO = process.env.GITHUB_REPOSITORY;
 const HEAD = process.env.HEAD_SHA;
-const MODEL = process.env.REVIEW_MODEL || "glm-4.7-flash";
-const BASE = process.env.ZHIPU_BASE || "https://open.bigmodel.cn/api/paas/v4";
-const KEY = process.env.ZHIPU_API_KEY;
 const DIFF_FILE = process.env.DIFF_FILE || "diff.txt";
 
 const VERDICTS = ["PASS", "NEEDS_EVIDENCE", "BLOCKED", "HUMAN_REVIEW_REQUIRED"];
 const MAX_DIFF_CHARS = 120_000;
+
+const PROVIDER_PRESETS = {
+  zhipu: { base: "https://open.bigmodel.cn/api/paas/v4", model: "glm-4.7-flash", protocol: "openai" },
+  deepseek: { base: "https://api.deepseek.com", model: "deepseek-chat", protocol: "openai" },
+  openai: { base: "https://api.openai.com/v1", model: "gpt-4o-mini", protocol: "openai" },
+  anthropic: { base: "https://api.anthropic.com", model: "claude-3-5-haiku-latest", protocol: "anthropic" },
+  "openai-compatible": { base: "", model: "", protocol: "openai" }, // requires AI_BASE_URL + AI_MODEL
+};
+
+const PROVIDER = (process.env.AI_PROVIDER || "zhipu").toLowerCase();
+const PRESET = PROVIDER_PRESETS[PROVIDER];
+if (!PRESET) {
+  console.error(`unknown AI_PROVIDER "${PROVIDER}". Valid: ${Object.keys(PROVIDER_PRESETS).join(", ")}`);
+  process.exit(1);
+}
+const BASE = process.env.AI_BASE_URL || PRESET.base;
+const MODEL = process.env.AI_MODEL || PRESET.model;
+const KEY = process.env.AI_API_KEY;
+if (!BASE || !MODEL) {
+  console.error(`AI_PROVIDER "${PROVIDER}" requires AI_BASE_URL and AI_MODEL (repo Variables)`);
+  process.exit(1);
+}
+if (!KEY) {
+  console.error("AI_API_KEY secret is not set");
+  process.exit(1);
+}
 
 function readRules() {
   const parts = [];
@@ -82,13 +119,28 @@ ${diff}
   return { system, user };
 }
 
-async function main() {
-  let diff = fs.readFileSync(DIFF_FILE, "utf8");
-  if (diff.length > MAX_DIFF_CHARS) {
-    diff = diff.slice(0, MAX_DIFF_CHARS) + `\n\n…（diff 超长已截断，原始长度 ${diff.length} 字符）`;
+async function callLLM(system, user) {
+  if (PRESET.protocol === "anthropic") {
+    const res = await fetch(`${BASE}/v1/messages`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": KEY,
+        "anthropic-version": "2023-06-01",
+      },
+      body: JSON.stringify({
+        model: MODEL,
+        max_tokens: 4096,
+        system,
+        messages: [{ role: "user", content: user }],
+        temperature: 0.2,
+      }),
+    });
+    if (!res.ok) throw new Error(`Anthropic API error: ${res.status} ${await res.text()}`);
+    const data = await res.json();
+    return (data.content ?? []).filter((b) => b.type === "text").map((b) => b.text).join("\n").trim();
   }
-
-  const { system, user } = buildPrompt(diff);
+  // default: openai-compatible
   const res = await fetch(`${BASE}/chat/completions`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${KEY}` },
@@ -101,12 +153,19 @@ async function main() {
       temperature: 0.2,
     }),
   });
-  if (!res.ok) {
-    console.error(`LLM API error: ${res.status} ${await res.text()}`);
-    process.exit(1);
-  }
+  if (!res.ok) throw new Error(`LLM API error: ${res.status} ${await res.text()}`);
   const data = await res.json();
-  const text = (data.choices?.[0]?.message?.content ?? "").trim();
+  return (data.choices?.[0]?.message?.content ?? "").trim();
+}
+
+async function main() {
+  let diff = fs.readFileSync(DIFF_FILE, "utf8");
+  if (diff.length > MAX_DIFF_CHARS) {
+    diff = diff.slice(0, MAX_DIFF_CHARS) + `\n\n…（diff 超长已截断，原始长度 ${diff.length} 字符）`;
+  }
+
+  const { system, user } = buildPrompt(diff);
+  const text = (await callLLM(system, user)).trim();
   if (!text) {
     console.error("LLM returned empty content");
     process.exit(1);

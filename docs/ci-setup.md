@@ -13,13 +13,19 @@
 
 ## 1. 配置 `REVIEW_TOKEN`（tinkera-review 的 PAT）
 
-1. 用 tinkera-review 登录 GitHub → Settings → Developer settings → **Personal access tokens → Fine-grained tokens** → Generate new token
-2. Repository access：Only select repositories → `zinkera/project_template`
-3. Permissions：
+> **前置条件**：Fine-grained token 的仓库选择器只会列出**该账号已有权访问**的仓库。
+> `zinkera/project_template` 属于 zinkera，tinkera-review 不是协作者时看不到它。
+> 所以先用维护者账号把 tinkera-review 邀请为协作者，接受邀请后再回来生成 token。
+
+1. （维护者账号）仓库 Settings → Collaborators → Add people → `tinkera-review`（Write 权限）
+2. （tinkera-review）接受邀请（邮箱或 GitHub 通知页）
+3. tinkera-review 登录 → Settings → Developer settings → **Personal access tokens → Fine-grained tokens** → Generate new token
+4. Repository access：Only select repositories → 现在能看到并选择 `zinkera/project_template`
+5. Permissions：
    - Pull requests: **Read and write**（发评论、打标签）
    - Issues: **Read and write**（标签属于 issue 系统）
    - Contents: **Read**
-4. 生成后复制 token（只显示一次）
+6. 生成后复制 token（只显示一次）
 
 仓库侧：Settings → Secrets and variables → **Actions → New repository secret**
 - Name: `REVIEW_TOKEN`
@@ -27,16 +33,30 @@
 
 > 未配置时流水线仍可运行，但评论将以 `github-actions[bot]` 身份发布（AI Review 体验降级）。
 
-## 2. 配置 `ZHIPU_API_KEY`（AI 首审的模型调用）
+## 2. 配置 `AI_API_KEY`（AI 首审的模型调用，供应商无关）
 
-仓库 Settings → Secrets and variables → Actions → New repository secret
-- Name: `ZHIPU_API_KEY`
-- Secret: 智谱开放平台的 API Key（open.bigmodel.cn）
+审查脚本支持两种协议 + 预设表，换厂商只需改仓库 Variables，不改代码：
 
-可选变量（Variables 标签页，非必须）：
-- `REVIEW_MODEL`：默认 `glm-4.7-flash`，可改为任意 OpenAI 兼容模型名
-- `ZHIPU_BASE`：默认 `https://open.bigmodel.cn/api/paas/v4`，兼容 OpenAI 协议的其他端点也可
+| `AI_PROVIDER` | 端点（预设） | 默认模型 | 协议 |
+|---|---|---|---|
+| `zhipu`（默认） | open.bigmodel.cn/api/paas/v4 | glm-4.7-flash | OpenAI 兼容 |
+| `deepseek` | api.deepseek.com | deepseek-chat | OpenAI 兼容 |
+| `openai` | api.openai.com/v1 | gpt-4o-mini | OpenAI 兼容 |
+| `anthropic` | api.anthropic.com | claude-3-5-haiku-latest | Anthropic `/v1/messages` |
+| `openai-compatible` | 需自行设置 `AI_BASE_URL` + `AI_MODEL` | — | OpenAI 兼容（OpenRouter / Moonshot / Qwen / Ollama / vLLM 等） |
 
+仓库 Settings → Secrets and variables → Actions：
+
+**Secrets 标签页**：
+- `AI_API_KEY` = 你所用厂商的 API Key
+
+**Variables 标签页**（可选，都留空则用 zhipu 预设）：
+- `AI_PROVIDER` = 上表之一（如 `deepseek`）
+- `AI_MODEL` = 覆盖预设模型名
+- `AI_BASE_URL` = 覆盖预设端点（OpenRouter、自建网关等）
+
+> 💡 **跨模型纪律**（AGENTS.md 体系经验）：首审模型最好与写代码的模型**不同厂商**——不同模型盲区不同，同模型自审容易自我一致。例如 tinkera-dev 用 GLM 写代码，AI review 指向 deepseek 或 anthropic。
+>
 > ⚠️ 任何 key 只放 Secrets，绝不进代码或文档。`.opencode/opencode.json` 是本地文件且被 gitignore，不要把它提交。
 
 ## 3. 把 nutsjian 加入免 gate 名单（可选，建议）

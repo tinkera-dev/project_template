@@ -32,5 +32,4 @@ jobs:
             7 天后仍无活动将自动关闭（关闭后随时可以重新打开）。
           close-issue-message: "因 35 天无活动自动关闭。如果问题仍然存在，欢迎重新打开或提交新 issue。"
           close-pr-message: "因 35 天无活动自动关闭。如果继续这项工作，欢迎重新打开。"
-          labels-to-remove-when-stale: []
           operations-per-run: 60

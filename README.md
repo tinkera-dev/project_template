@@ -103,3 +103,18 @@ Tailwind 4 通过 `@tailwindcss/vite` 插件集成，无需 `tailwind.config.js`
 
 Types: feat | fix | docs | style | refactor | perf | test | build | ci | chore | revert
 ```
+
+## 参与贡献
+
+欢迎贡献！本项目采用**双轨贡献门禁**：
+
+- **Bug fix**：开 bug report（或用已有的），PR 描述写 `Fixes #N`，**直接开工，不用等任何人**
+- **New feature**：开 feature request 并等待维护者标记 `accepted`，之后才能开发
+- 文档 / 测试类 PR 不需要 issue
+- 所有 PR 需通过**证据契约**（验证结果 + live run + Known problems: None），经 **AI 首审**后进入维护者终审队列
+
+详细规则见 [CONTRIBUTING.md](CONTRIBUTING.md)。安全问题请勿公开报告，参见 [SECURITY.md](SECURITY.md)。
+
+## License
+
+[MIT](LICENSE) © anomalycode777 and project_template contributors

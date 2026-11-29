@@ -1,0 +1,45 @@
+name: Bug report
+description: 报告一个 bug —— 修复它不需要等待任何人批准（直接在 PR 中写 Fixes #N 即可开工）
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Bug 是客观事实：崩溃、错误数据、错误文案、行为与文档/声称矛盾、不改变行为的性能修复。
+        **Bug fix 零门槛**：找到或创建本 issue 后，在 PR 描述中写 `Fixes #N` 即可直接开工，
+        无需等待维护者批准。
+  - type: textarea
+    id: repro
+    attributes:
+      label: 复现步骤
+      description: 未复现不得修复 —— 请提供可操作的复现路径
+      placeholder: |
+        1. bun run dev 启动
+        2. 点击 '...'
+        3. 看到错误
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望行为
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际行为
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 证据
+      description: 截图 / 录屏 / 控制台输出（贴在 issue 中，不要提交进仓库）
+  - type: textarea
+    id: env
+    attributes:
+      label: 环境
+      description: 浏览器 / OS / bun 与 node 版本
+    validations:
+      required: true

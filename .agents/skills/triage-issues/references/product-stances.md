@@ -22,7 +22,8 @@
 - AI 自动化参与开发，但策略文件（AGENTS.md、CONTRIBUTING.md、.github/workflows、.agents/**）的修改仅限人工审查——自动化不能批准对自身规则的修改。
 - AI review verdict 是咨询性的，只有维护者能合并。`review:ready` 是唯一就绪信号。
 - 仓库文档语言：面向人的文档用中文，代码/注释/commit 用英文，agent 文档（AGENTS/skills/DOCUMENTATION.md）用英文。不再争论。
-- 质量门禁从 `bun run check`（tsc）起步；第一个测试框架或 lint 规则的引入本身是 feature decision（先立 stance 再装）。
+- Lint 用 oxlint，不引入 eslint/biome：Rust 实现毫秒级、默认 correctness 规则够用，与 openchamber 经验一致；换引擎是产品决策，需 accepted issue。
+- 质量门禁 = `bun run check`（tsc --noEmit + oxlint）；第一个测试框架的引入仍是 feature decision（先立 stance 再装）。
 
 ## 历史立场（已否决的替代方案保留在条目内）
 

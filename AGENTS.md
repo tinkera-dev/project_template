@@ -91,8 +91,9 @@ Before adding guidance to a skill, identify its canonical owner. If another skil
 ## Validation
 
 - Use `package.json` scripts as the command source of truth; do not restate them in documents.
-- `bun run check` (type check) is the minimum gate for any source change; `bun run build` for build-affecting changes.
-- There are no tests or lint yet. Until they exist, "focused validation" means the narrowest relevant script plus a real `bun run dev` session for UI changes. Adding the first test or lint rule is itself a feature decision.
+- `bun run check` (tsc --noEmit + oxlint) is the minimum gate for any source change; `bun run build` for build-affecting changes; `bun run check:changed` prints the touched files plus both checks as PR evidence.
+- There are no tests yet. Until they exist, "focused validation" means the narrowest relevant script plus a real `bun run dev` session for UI changes. Adding the first test framework is itself a feature decision (stance recorded in product-stances.md).
+- Never silence a lint rule, weaken its severity, or launder a type to make the check pass. Pre-existing findings outside your change are a known backlog: do not mass-fix them.
 - For docs-only changes, run the narrowest relevant validation (usually none).
 - Report exactly what was and was not validated. Static checks alone do not prove runtime behavior.
 

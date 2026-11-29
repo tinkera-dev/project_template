@@ -18,6 +18,8 @@
 > 所以先用维护者账号把 tinkera-review 邀请为协作者，接受邀请后再回来生成 token。
 
 1. （维护者账号）仓库 Settings → Collaborators → Add people → `tinkera-review`（Write 权限）
+   - 本仓库属于 **zinkera 组织**：此操作把 tinkera-review 加为该仓库的 outside collaborator
+   - 组织仓库的管理入口在 `github.com/zinkera/project_template/settings/access`，需要 **org owner 或 repo admin** 权限才可见
 2. （tinkera-review）接受邀请（邮箱或 GitHub 通知页）
 3. tinkera-review 登录 → Settings → Developer settings → **Personal access tokens → Fine-grained tokens** → Generate new token
 4. Repository access：Only select repositories → 现在能看到并选择 `zinkera/project_template`
@@ -26,6 +28,14 @@
    - Issues: **Read and write**（标签属于 issue 系统）
    - Contents: **Read**
 6. 生成后复制 token（只显示一次）
+
+> ⚠️ **常见坑：仓库选择器里看不到组织仓库**
+>
+> Fine-grained token 按 **Resource owner** 授权。创建页第一项 "Resource owner" 必须从自己的账号切换为 **`zinkera` 组织**，组织名下的仓库才会出现在列表里。
+>
+> 如果 Resource owner 下拉框里**没有 zinkera 选项**：是组织的 PAT 策略拦截了。org owner 到 `github.com/orgs/zinkera/settings/personal-access-tokens` → Settings → 把 **Outside collaborators**（和 Members）的策略改为允许访问；若策略是 "Require approval"，token 创建后还需 org owner 在 **Token requests** 里批准。
+>
+> **兜底方案**：用 **Classic PAT**（勾选 `repo` 作用域）替代 fine-grained token，同样写入 `REVIEW_TOKEN`，对评论+标签用途完全够用。
 
 仓库侧：Settings → Secrets and variables → **Actions → New repository secret**
 - Name: `REVIEW_TOKEN`

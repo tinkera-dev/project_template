@@ -54,7 +54,9 @@ jobs:
         env:
           GH_TOKEN: ${{ env.REVIEW_TOKEN }}
         run: |
-          BOT_LOGIN=$(gh api user --jq .login)
+          # GITHUB_TOKEN (integration) cannot call GET /user — fall back to the
+          # known bot identity when REVIEW_TOKEN is not configured.
+          BOT_LOGIN=$(gh api user --jq .login 2>/dev/null || echo "github-actions[bot]")
           LAST=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments?per_page=100" \
             --jq "[.[] | select(.user.login == \"$BOT_LOGIN\" and (.body | contains(\"project_template-ai-review\")))] | last | .created_at // empty")
           if [ -n "$LAST" ]; then

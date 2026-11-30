@@ -46,7 +46,8 @@ jobs:
         run: |
           gh label create needs-accepted-issue -f -c E99695 \
             --description "PR 未链接 bug report 或 accepted feature request"
-          gh pr close "$PR_NUMBER" --label needs-accepted-issue --comment "$(cat <<EOF
+          gh pr edit "$PR_NUMBER" --add-label needs-accepted-issue
+          gh pr close "$PR_NUMBER" --comment "$(cat <<EOF
           **Contribution gate：本 PR 已自动关闭。**
 
           原因：${REASON}

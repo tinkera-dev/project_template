@@ -151,26 +151,27 @@ function classify() {
 }
 
 function reopen(issueId) {
-  // Gate-closed PRs are in `closed` state; search both states and rely on the
-  // needs-accepted-issue label (only the gate adds it) for precision.
-  const body = `search:is:pr linked:issue repo:${REPO}`;
-  const found = ghJson(`api search/issues?q=${encodeURIComponent(body)}&per_page=100`).items ?? [];
-  const candidates = found.filter((it) => {
-    const text = `${it.title} ${it.body ?? ""}`;
-    return new RegExp(`#${issueId}\\b`).test(text);
-  });
+  // Deterministic discovery via the issue timeline: cross-referenced events
+  // are written when the PR is created (any "#N" mention), so this has no
+  // search-index dependency. The Search API's linked:issue qualifier lags
+  // by minutes and silently missed fresh links in practice.
+  const timeline = ghJson(`api repos/${REPO}/issues/${issueId}/timeline?per_page=100`);
+  const prNumbers = [...new Set(timeline
+    .filter((e) => e.event === "cross-referenced" && e.source?.issue?.pull_request)
+    .map((e) => e.source.issue.number))];
   let reopened = 0;
-  for (const it of candidates) {
+  for (const num of prNumbers) {
+    const it = ghJson(`api repos/${REPO}/issues/${num}`);
     const labels = it.labels.map((l) => l.name);
     if (!labels.includes("needs-accepted-issue")) continue;
     if (it.state !== "closed") continue;
-    gh(`api repos/${REPO}/pulls/${it.number} -X PATCH -f state=open`);
-    gh(`api repos/${REPO}/issues/${it.number}/labels -X DELETE -f "labels[]=needs-accepted-issue"`);
-    gh(`pr comment ${it.number} --body "Issue #${issueId} 被标记为 accepted —— 本 PR 已自动重新打开。继续按证据契约完善后等待 review。"`);
-    console.log(`reopened PR #${it.number}`);
+    gh(`api repos/${REPO}/pulls/${num} -X PATCH -f state=open`);
+    gh(`api repos/${REPO}/issues/${num}/labels -X DELETE -f "labels[]=needs-accepted-issue"`);
+    gh(`pr comment ${num} --body "Issue #${issueId} 被标记为 accepted —— 本 PR 已自动重新打开。继续按证据契约完善后等待 review。"`);
+    console.log(`reopened PR #${num}`);
     reopened += 1;
   }
-  if (reopened === 0) console.log("no gate-closed PRs link this issue");
+  if (reopened === 0) console.log(`no gate-closed PRs link issue #${issueId} (cross-referenced PRs: ${prNumbers.join(", ") || "none"})`);
 }
 
 const [mode, arg] = process.argv.slice(2);

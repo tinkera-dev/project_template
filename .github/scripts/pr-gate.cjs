@@ -151,21 +151,26 @@ function classify() {
 }
 
 function reopen(issueId) {
-  const body = `search:is:pr is:open linked:issue repo:${REPO}`;
+  // Gate-closed PRs are in `closed` state; search both states and rely on the
+  // needs-accepted-issue label (only the gate adds it) for precision.
+  const body = `search:is:pr linked:issue repo:${REPO}`;
   const found = ghJson(`api search/issues?q=${encodeURIComponent(body)}&per_page=100`).items ?? [];
   const candidates = found.filter((it) => {
     const text = `${it.title} ${it.body ?? ""}`;
     return new RegExp(`#${issueId}\\b`).test(text);
   });
+  let reopened = 0;
   for (const it of candidates) {
     const labels = it.labels.map((l) => l.name);
     if (!labels.includes("needs-accepted-issue")) continue;
+    if (it.state !== "closed") continue;
     gh(`api repos/${REPO}/pulls/${it.number} -X PATCH -f state=open`);
     gh(`api repos/${REPO}/issues/${it.number}/labels -X DELETE -f "labels[]=needs-accepted-issue"`);
     gh(`pr comment ${it.number} --body "Issue #${issueId} 被标记为 accepted —— 本 PR 已自动重新打开。继续按证据契约完善后等待 review。"`);
     console.log(`reopened PR #${it.number}`);
+    reopened += 1;
   }
-  if (candidates.length === 0) console.log("no gate-closed PRs link this issue");
+  if (reopened === 0) console.log("no gate-closed PRs link this issue");
 }
 
 const [mode, arg] = process.argv.slice(2);

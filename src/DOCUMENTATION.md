@@ -35,6 +35,10 @@ Parsing inside every action would pay validation cost per mutation and blur who 
 
 Tailwind 4's official Vite integration replaces the v3 postcss + config setup; a `tailwind.config.js` would be a v3-era cache that rots. Theming via CSS `@theme` when needed. Recorded stance: `.agents/skills/triage-issues/references/product-stances.md`.
 
+### Why explicit mount check and not a non-null assertion
+
+`main.tsx` guards `#root` with an explicit null check and throws a directed error naming `index.html`. A non-null assertion (`getElementById('root')!`) is shorter, but it moves the failure inside `createRoot`, where React reports `Target container is not a DOM element.` with no hint that the mount target in `index.html` is what to check. The guard keeps the boundary honest: a misconfigured shell fails at the entry point with the fix in the message. Checked: rename `#root` in `index.html`, run `bun run dev`, and read the console.
+
 ### Why one tsconfig with `noEmit` and `tsc --noEmit` in `build`
 
 Single-package scale: project references add build complexity for zero benefit. `tsc --noEmit` inside `build` makes type errors fail production builds, and the same check is the pre-commit gate (`bun run check`). Recorded stance: `.agents/skills/triage-issues/references/product-stances.md`.

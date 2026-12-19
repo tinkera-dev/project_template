@@ -1,0 +1,166 @@
+name: Issue intake
+
+# Type-label fallback (#18): the `labels:` field in the issue templates only
+# applies to web-form submissions. Issues created via the API or in AI sessions
+# carry no type label, and the contribution gate (pr-gate.cjs) then auto-closes
+# PRs that correctly link them. This workflow hands the issue text to a
+# read-only classification agent (.opencode/agent/issue-intake.md) and applies
+# the type label (bug/feature) from its trailer.
+#
+# Mechanism after openchamber: the agent reads untrusted issue text, so it gets
+# no token and no shell — the workflow fetches what it reads into .oc-context/
+# and does every write itself with the repository token.
+#
+# Reuses the AI_API_KEY secret (the DeepSeek key pr-review also uses), exposed
+# as DEEPSEEK_API_KEY for opencode's built-in deepseek provider. No additional
+# secret is required.
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: issue-intake-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  intake:
+    runs-on: ubuntu-latest
+    steps:
+      # The templates' labels are applied at creation, but not necessarily
+      # before this run starts. Ask the API for the current state instead of
+      # trusting the event payload.
+      - name: Skip issues that already carry a type label
+        id: guard
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          labels="$(gh issue view "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" \
+            --json labels --jq '[.labels[].name] | join("\n")')"
+          if grep -qxE 'bug|feature' <<< "$labels"; then
+            echo "issue already carries a type label — nothing to do"
+            echo "typed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "typed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.guard.outputs.typed != 'true'
+        with:
+          persist-credentials: false
+
+      - name: Verify intake secret
+        if: steps.guard.outputs.typed != 'true'
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.AI_API_KEY }}
+        run: |
+          if [ -z "$DEEPSEEK_API_KEY" ]; then
+            echo "::error::AI_API_KEY secret is not set (the DeepSeek key shared with pr-review). Add it in repo Settings → Secrets → Actions, or label the issue manually."
+            exit 1
+          fi
+
+      # Version mirrors openchamber's resolved @opencode/server (2.4.2), which
+      # is the version this mechanism is proven against.
+      - name: Install opencode CLI
+        if: steps.guard.outputs.typed != 'true'
+        run: |
+          npm install -g @opencode/cli@2.4.2
+          opencode --version
+
+      - name: Collect issue context
+        if: steps.guard.outputs.typed != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: |
+          context=".oc-context"
+          mkdir -p "$context"
+          {
+            printf '# %s\n\n' "$ISSUE_TITLE"
+            printf '%s\n' "$ISSUE_BODY"
+          } > "$context/issue.md"
+          gh label list --repo "$GITHUB_REPOSITORY" --limit 500 --json name \
+            --jq '.[].name' > "$context/labels.tsv"
+          ls -la "$context"
+
+      # The agent posts nothing itself: its last message is the trailer, and it
+      # is the only output the workflow reads. `opencode run` can end without
+      # one (a refused tool, an empty completion), so retry once, then fail the
+      # step instead of reporting a green run that labeled nothing.
+      - name: Classify issue
+        if: steps.guard.outputs.typed != 'true'
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.AI_API_KEY }}
+          ISSUE_URL: ${{ github.event.issue.html_url }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: |
+          set -o pipefail
+          model="$(awk -F': ' '$1 == "model" { print $2; exit }' .opencode/agent/issue-intake.md)"
+          prompt="An issue in the project_template repository needs its type label: read .oc-context/issue.md, classify it as bug or feature, and end with exactly one label trailer. Nothing else is posted — the trailer is the only output the workflow reads.
+
+          Issue: $ISSUE_URL
+          Number: $ISSUE_NUMBER
+
+          Title: $ISSUE_TITLE
+
+          $ISSUE_BODY"
+
+          output="$RUNNER_TEMP/intake.jsonl"
+          trailer_pattern='^[[:space:]]*<!-- intake (\{.*\}) -->[[:space:]]*$'
+          status=0
+          for attempt in 1 2; do
+            timeout --signal=TERM --kill-after=30s 10m \
+              opencode run --standalone --format json --agent issue-intake -m "$model" "$prompt" \
+              | tee "$output" || status=$?
+
+            message="$(jq -Rrs '[split("\n")[] | fromjson? | select(.type == "text")] as $texts
+              | ($texts | last | .part.messageID) as $message
+              | [$texts[] | select(.part.messageID == $message) | .part.text] | join("\n\n")' "$output")"
+            trailer="$(printf '%s\n' "$message" | grep -E "$trailer_pattern" | tail -n 1 | sed -E "s/$trailer_pattern/\\1/")"
+
+            if printf '%s' "$trailer" \
+              | jq -e 'type == "object" and (.labels | length == 1) and (.labels[0] | IN("bug", "feature"))' > /dev/null 2>&1; then
+              printf '%s\n' "$trailer" > "$RUNNER_TEMP/intake-label.json"
+              exit 0
+            fi
+            echo "::warning::attempt ${attempt} produced no valid type trailer (opencode run exit ${status})"
+          done
+
+          echo "::error::issue-intake failed to classify #${ISSUE_NUMBER} after ${attempt} attempts. Label it manually (bug or feature); check the run log for what the agent returned."
+          exit 1
+
+      - name: Apply type label
+        if: steps.guard.outputs.typed != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          label="$(jq -r '.labels[0]' "$RUNNER_TEMP/intake-label.json")"
+
+          # A maintainer may have labeled the issue while the agent was
+          # running; an existing type label always wins.
+          current="$(gh issue view "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" \
+            --json labels --jq '[.labels[].name] | join("\n")')"
+          if grep -qxE 'bug|feature' <<< "$current"; then
+            echo "a type label appeared while classifying — leaving it untouched"
+            exit 0
+          fi
+
+          # Ensure the two type labels exist, but never force-update them:
+          # the maintainer may have customized color or description.
+          grep -qxF 'bug' .oc-context/labels.tsv \
+            || gh label create bug -f -c D73A4A \
+              --description "Bug report：崩溃、错误数据、行为与声称矛盾等客观事实（修复零门槛）"
+          grep -qxF 'feature' .oc-context/labels.tsv \
+            || gh label create feature -f -c A2EEEF \
+              --description "功能建议（模板自动打）"
+          gh issue edit "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --add-label "$label"

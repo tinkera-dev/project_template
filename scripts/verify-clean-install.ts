@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env node
 /**
  * One-command clean-install verification.
  *
@@ -7,7 +7,7 @@
  * the production build. This is the sequence dependency-affecting changes
  * must pass; before this script it was manual and each step drifted.
  *
- * Deliberately a standalone command (`bun run verify:clean`), not part of
+ * Deliberately a standalone command (`pnpm run verify:clean`), not part of
  * `check:changed`: a full reinstall inside the per-commit gate would add
  * minutes to every commit for a check that only matters when dependencies
  * or install wiring change.
@@ -25,11 +25,13 @@ function run(label: string, command: string) {
   }
 }
 
-rmSync("node_modules", { recursive: true, force: true });
+for (const dir of ["node_modules", "apps/web/node_modules", "packages/ui/node_modules"]) {
+  rmSync(dir, { recursive: true, force: true });
+}
 console.log("node_modules REMOVED");
 
-run("frozen install", "bun install --frozen-lockfile");
-run("check", "bun run check");
-run("build", "bun run build");
+run("frozen install", "pnpm install --frozen-lockfile");
+run("check", "pnpm run check");
+run("build", "pnpm run build");
 
 console.log("verify:clean PASSED");

@@ -59,7 +59,7 @@ PR 描述必须包含以下五类内容（模板已内置，bot 会检查）：
 
 | 影响面 | 说明 |
 |---|---|
-| 类型与构建 | `bun run build`（tsc --noEmit + vite build）是否通过 |
+| 类型与构建 | `pnpm run build`（tsc --noEmit + vite build）是否通过 |
 | 浏览器运行时 | 在真实浏览器里跑了什么、看到了什么 |
 | 文档 | 是否涉及 AGENTS.md / CONTRIBUTING / 文档变更 |
 
@@ -69,12 +69,12 @@ PR 描述必须包含以下五类内容（模板已内置，bot 会检查）：
 
 > **只写命令名不算证据，必须带结果。**
 
-错误示范：`跑了 bun run build`
-正确示范：`bun run build → ✓ built in 656ms, 0 type errors`
+错误示范：`跑了 pnpm run build`
+正确示范：`pnpm run build → ✓ built in 675ms, 0 type errors`
 
 ### 4. Live run（真机运行）
 
-`bun run dev` 启动后在浏览器里实际操作过。贴截图到 PR 描述（见下）。
+`pnpm run dev` 启动后在浏览器里实际操作过。贴截图到 PR 描述（见下）。
 
 ### 5. Known problems: None
 
@@ -116,14 +116,14 @@ PR 按 size 分级排队审查（XS → XXL，tests / lockfile / i18n 文件不�
 ## 八、本地开发
 
 ```bash
-bun install        # 安装依赖
-bun run dev        # 开发服务器 http://localhost:5173
-bun run build      # 类型检查 + 生产构建
-bun run preview    # 预览生产构建
-bun run check      # 质量门禁（提交前必跑）
+pnpm install       # 安装依赖
+pnpm run dev       # 开发服务器 http://localhost:5173
+pnpm run build     # 类型检查 + 生产构建
+pnpm run preview   # 预览生产构建
+pnpm run check     # 质量门禁（提交前必跑）
 ```
 
-提交前跑一次 `bun run check`，把带结果的输出贴进 PR 的 Validation 段。
+提交前跑一次 `pnpm run check`，把带结果的输出贴进 PR 的 Validation 段。
 
 提交信息遵循 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/)：`<type>(<scope>): <description>`。
 

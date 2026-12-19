@@ -2,7 +2,7 @@
 
 ## Purpose
 
-project_template is a single-package frontend template: Vite 7 + React 19 + TypeScript (strict) + Tailwind CSS 4 + zustand + zod, built with Bun. It doubles as the reference implementation of this repository's AI-native development process.
+project_template is a pnpm monorepo frontend project: `apps/web` is the launcher app (Vite 7 + React 19 + TypeScript (strict) + Tailwind CSS 4 + zustand + zod) and `packages/ui` holds the shared shadcn/ui components. It doubles as the reference implementation of this repository's AI-native development process.
 
 This file contains only always-on repository rules and routing. Detailed workflows belong to project skills and module documentation.
 
@@ -19,14 +19,15 @@ If these sources materially conflict, stop and resolve the conflict instead of s
 
 ## Project Boundaries
 
-- `src/`: the React application — entry, root component, stores. See `src/DOCUMENTATION.md`.
+- `apps/web/`: the launcher app — entry, root component, stores. See `apps/web/src/DOCUMENTATION.md`.
+- `packages/ui/`: shared shadcn/ui components (`@workspace/ui`) — vendored component source and the theme entry. See `packages/ui/DOCUMENTATION.md`.
 - `.github/`: governance and automation — contribution gate, review pipeline, templates, CODEOWNERS. Workflow and policy changes are **human-review only** (see CONTRIBUTING.md).
 - `.agents/skills/`: canonical agent skills. The single source of truth; tool entrypoints elsewhere only point here.
 - `.opencode/`: opencode tool entrypoints — commands and agents. Commands orchestrate; rules stay in `.agents/skills/`.
 - `docs/`: decision records and process documents (`product-stances.md`).
-- Root configs: `package.json` scripts are the command source of truth; `vite.config.ts` and `tsconfig.json` are the build/type contract.
+- Root configs: `package.json` scripts are the command source of truth; `pnpm-workspace.yaml` defines the workspace (`apps/*`, `packages/*`); each package's `tsconfig.json` extends `tsconfig.base.json`; the app's build contract is `apps/web/vite.config.ts`.
 
-There is no monorepo and no multi-runtime matrix. Any proposal to introduce workspaces, a UI kit layer, or additional runtimes is a feature decision, not a refactor.
+The workspace split is decided (`apps/web` + `packages/ui`, #23). Any proposal to add another runtime, another app workspace, or a further package split is a feature decision, not a refactor.
 
 ## Always-On Constraints
 
@@ -91,8 +92,8 @@ Before adding guidance to a skill, identify its canonical owner. If another skil
 ## Validation
 
 - Use `package.json` scripts as the command source of truth; do not restate them in documents.
-- `bun run check` (tsc --noEmit + oxlint) is the minimum gate for any source change; `bun run build` for build-affecting changes; `bun run check:changed` prints the touched files plus both checks as PR evidence.
-- There are no tests yet. Until they exist, "focused validation" means the narrowest relevant script plus a real `bun run dev` session for UI changes. Adding the first test framework is itself a feature decision (stance recorded in product-stances.md).
+- `pnpm run check` (per-package `tsc --noEmit` + root `tsc` for `scripts/` + oxlint) is the minimum gate for any source change; `pnpm run build` for build-affecting changes; `pnpm run check:changed` prints the touched files plus the check as PR evidence.
+- There are no tests yet. Until they exist, "focused validation" means the narrowest relevant script plus a real `pnpm run dev` session for UI changes. Adding the first test framework is itself a feature decision (stance recorded in product-stances.md).
 - Never silence a lint rule, weaken its severity, or launder a type to make the check pass. Pre-existing findings outside your change are a known backlog: do not mass-fix them.
 - For docs-only changes, run the narrowest relevant validation (usually none).
 - Report exactly what was and was not validated. Static checks alone do not prove runtime behavior.

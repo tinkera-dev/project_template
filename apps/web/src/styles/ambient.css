@@ -1,0 +1,78 @@
+/* Ambient launcher background — app-owned decorative styles.
+   Transform/opacity only (GPU-composited); static under reduced motion. */
+
+.ambient-bg {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.ambient-bg .blob {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(90px);
+  opacity: 0.3;
+  will-change: transform;
+}
+
+.blob-a {
+  width: 42rem;
+  height: 42rem;
+  left: -12rem;
+  top: -14rem;
+  background: radial-gradient(closest-side, oklch(0.7 0.12 245), transparent);
+  animation: drift-a 36s ease-in-out infinite alternate;
+}
+
+.blob-b {
+  width: 36rem;
+  height: 36rem;
+  right: -10rem;
+  top: 20%;
+  background: radial-gradient(closest-side, oklch(0.75 0.1 190), transparent);
+  animation: drift-b 44s ease-in-out infinite alternate;
+}
+
+.blob-c {
+  width: 40rem;
+  height: 40rem;
+  left: 20%;
+  bottom: -16rem;
+  background: radial-gradient(closest-side, oklch(0.7 0.1 300), transparent);
+  animation: drift-c 52s ease-in-out infinite alternate;
+}
+
+@keyframes drift-a {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(7rem, 5rem, 0) scale(1.15);
+  }
+}
+
+@keyframes drift-b {
+  from {
+    transform: translate3d(0, 0, 0) scale(1.1);
+  }
+  to {
+    transform: translate3d(-6rem, 7rem, 0) scale(1);
+  }
+}
+
+@keyframes drift-c {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(5rem, -6rem, 0) scale(1.2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ambient-bg .blob {
+    animation: none;
+  }
+}

@@ -1,8 +1,8 @@
-#!/usr/bin/env bun
+#!/usr/bin/env node
 /**
  * Pre-commit quality gate for changed files.
  *
- * Single-package note: both `tsc --noEmit` and `oxlint` are fast enough at
+ * Workspace note: both `tsc --noEmit` and `oxlint` are fast enough at
  * this size that running them whole-project is the incremental strategy —
  * this script adds listing the touched files (as PR evidence), not narrowing
  * the checks. When tests are introduced, extend this script to scope them to
@@ -37,18 +37,10 @@ console.log(`changed TypeScript files: ${files.length === 0 ? "(none detected)" 
 for (const f of files) console.log(`  ${f}`);
 
 try {
-  execSync("bunx tsc --noEmit", { stdio: "inherit" });
-  console.log("tsc PASSED");
+  execSync("pnpm run check", { stdio: "inherit" });
+  console.log("check PASSED");
 } catch {
-  console.error("tsc FAILED");
-  process.exit(1);
-}
-
-try {
-  execSync("bunx oxlint src scripts", { stdio: "inherit" });
-  console.log("oxlint PASSED");
-} catch {
-  console.error("oxlint FAILED");
+  console.error("check FAILED");
   process.exit(1);
 }
 

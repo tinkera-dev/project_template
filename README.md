@@ -1,16 +1,17 @@
 # project_template
 
-基于 **Vite + React 19 + TypeScript + Tailwind CSS 4** 的现代前端项目模板，内置 **zustand** 状态管理与 **zod** 数据校验示例。
+基于 **pnpm monorepo + Vite + React 19 + TypeScript（strict）+ Tailwind CSS 4 + shadcn/ui** 的现代前端项目模板，内置 **zustand** 状态管理与 **zod** 数据校验示例。
 
 ## 技术栈
 
 | 类别 | 技术 | 版本 |
 |------|------|------|
-| 包管理器 | [bun](https://bun.sh) | ≥ 1.3 |
+| 包管理器 | [pnpm](https://pnpm.io)（monorepo workspace） | ≥ 9 |
 | 构建工具 | [Vite](https://vite.dev) | 7.x |
 | UI 框架 | [React](https://react.dev) | 19.x |
 | 语言 | [TypeScript](https://www.typescriptlang.org)（strict 模式） | 5.9 |
 | 样式 | [Tailwind CSS](https://tailwindcss.com)（`@tailwindcss/vite` 插件） | 4.x |
+| 组件库 | [shadcn/ui](https://ui.shadcn.com)（base-nova 风格，组件源码进 `packages/ui`） | latest |
 | 状态管理 | [zustand](https://zustand.docs.pmnd.rs) | 5.x |
 | 数据校验 | [zod](https://zod.dev) | 4.x |
 
@@ -18,32 +19,52 @@
 
 ```bash
 # 安装依赖
-bun install
+pnpm install
 
 # 启动开发服务器（默认 http://localhost:5173）
-bun run dev
+pnpm run dev
 
-# 类型检查 + 生产构建（输出到 dist/）
-bun run build
+# 类型检查 + 生产构建（输出到 apps/web/dist/）
+pnpm run build
 
 # 本地预览生产构建
-bun run preview
+pnpm run preview
+
+# 质量门禁（提交前必跑）
+pnpm run check
 ```
 
 ## 项目结构
 
 ```
 .
-├── index.html              # Vite 入口 HTML
-├── vite.config.ts          # Vite 配置（react + tailwindcss 插件）
-├── tsconfig.json           # TypeScript 配置（strict，单文件方案）
-├── src/
-│   ├── main.tsx            # React 入口（StrictMode）
-│   ├── App.tsx             # 根组件（Tailwind 样式示例）
-│   ├── store.ts            # zustand store + zod schema 校验示例
-│   ├── index.css           # Tailwind CSS 4 入口（@import "tailwindcss"）
-│   └── vite-env.d.ts       # Vite 类型声明
-└── .gitignore              # 排除 node_modules、dist、.opencode 等
+├── apps/
+│   └── web/               # 启动器应用
+│       ├── index.html     # Vite 入口 HTML
+│       ├── vite.config.ts # Vite 配置（react + tailwindcss 插件）
+│       ├── components.json# shadcn CLI 配置（组件装到 packages/ui）
+│       ├── tsconfig.json  # TypeScript 配置（strict）
+│       └── src/
+│           ├── main.tsx   # React 入口（StrictMode）
+│           ├── App.tsx    # 根组件（Tailwind 样式示例）
+│           ├── store.ts   # zustand store + zod schema 校验示例
+│           ├── index.css  # 引入 @workspace/ui/globals.css
+│           └── vite-env.d.ts
+├── packages/
+│   └── ui/                # @workspace/ui：shadcn/ui 组件源码
+│       ├── components.json
+│       └── src/
+│           ├── components/ # shadcn 组件（pnpm dlx shadcn add 写入）
+│           └── styles/globals.css # Tailwind 4 入口 + 主题令牌
+├── scripts/               # 仓库级脚本（check:changed、verify:clean）
+└── pnpm-workspace.yaml    # workspace 定义（apps/*、packages/*）
+```
+
+添加 shadcn 组件（在 `apps/web` 目录下执行，组件源码会自动进入 `packages/ui`）：
+
+```bash
+cd apps/web
+pnpm dlx shadcn@latest add button
 ```
 
 ## 使用示例

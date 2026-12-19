@@ -13,7 +13,7 @@
 
 | 标签 | 含义 |
 |---|---|
-| `bug` / `feature` | issue 类型（模板自动打） |
+| `bug` / `feature` | issue 类型（模板自动打；API/AI 会话创建的 issue 由 issue-intake CI 兜底分类） |
 | `accepted` | feature request 已获维护者批准，可以开始开发；gate 重开链接的 PR |
 | `root-cause:found` | bug 已定位根因（含 file:line），可直接修复；`/bug-work` 的选单来源 |
 | `needs-reporter` | 缺复现或信息不全，等待报告者补充 |

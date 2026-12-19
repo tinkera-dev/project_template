@@ -1,32 +1,36 @@
 # Product Stances
 
-> 已定的产品立场。每条 = 结论 + 一句原因 + 出处。处理与立场矛盾的请求时，引用编号关闭，不重开辩论。
-> 决策变更时改写条目，不追加反转记录。维护者每次做出"会再被问到的决定"，当场回写一行。
+> Settled product decisions. One line each = conclusion + one-sentence reason + source. A request that contradicts a line closes by pointing at it; the debate never reopens. When a decision changes, rewrite the entry in place — never append a reversal log. When the maintainer makes a decision that will come up again, add a line on the spot.
 
-## 工程形态
+## Engineering shape
 
-- Bun 是唯一的包管理器和脚本运行时。不引入 npm/pnpm/yarn 兼容层：依赖锁与脚本已绑定 bun，双源只会漂移。
-- 单包项目，无 monorepo、无 workspace。模板的定位是单应用脚手架；拆包是产品决策，需 accepted issue。
-- 无运行时矩阵：只支持现代浏览器（Vite 默认 target）。不适配 IE/旧版 Safari：模板不值得为边缘环境付复杂度。
-- TypeScript strict 全开，不放宽任何 strict 旗标。模板的价值在把严格习惯带给使用者。
+- pnpm is the only package manager; repo scripts run under node's native TypeScript support, not bun. Two lockfile sources drift; exactly one is kept. (#23)
+- The repo is a pnpm monorepo: `apps/web` (the launcher app) + `packages/ui` (shared shadcn components). The marketplace product outgrew the single-package scaffold; further splits stay feature decisions. (#23)
+- No runtime matrix: modern browsers only (Vite default target). No IE / legacy Safari support: not worth the complexity for this product.
+- TypeScript strict stays fully on, no relaxed flags. Each package carries its own tsconfig and the root check fans out per package — the monorepo shape of the same strictness stance. (#23)
 
-## 依赖策略
+## Dependencies
 
-- 依赖集刻意最小：react、react-dom、zod、zustand、tailwindcss、vite 及其类型/插件。加依赖 = feature decision。
-- 不引入 UI 组件库（radix、shadcn、antd 等）：模板展示"从零组装"的方式，组件库是使用者自己的选择。
-- 不引入状态库之外的请求/缓存层（react-query、swr）：示例保持零外部依赖，模式靠 DOCUMENTATION 说明。
-- zod 是唯一校验库。边界处 safeParse 一次，解析后的类型向后流动，不再散落 typeof 检查。
+- Beyond the workspace skeleton the dependency set stays minimal: react, react-dom, zod, zustand, tailwindcss, vite, plus shadcn/ui vendored into `packages/ui` (Base UI + `cn` underneath). Anything else is a feature decision.
+- UI components come from shadcn/ui (base-nova style, Base UI underneath), vendored as source into `packages/ui`; the `cn` class-merge helper is shadcn's own npm package. The marketplace needs a coherent multi-app component base; "assemble every component from zero" no longer fits the scale. (#23)
+- No request/cache layer beyond state libraries (react-query, swr): examples stay dependency-light; the pattern is documented, not imported.
+- zod is the only validation library. `safeParse` once at the boundary; the parsed type flows onward untouched.
 
-## 流程与治理
+## Process and governance
 
-- AI 自动化参与开发，但策略文件（AGENTS.md、CONTRIBUTING.md、.github/workflows、.agents/**）的修改仅限人工审查——自动化不能批准对自身规则的修改。
-- AI review verdict 是咨询性的，只有维护者能合并。`review:ready` 是唯一就绪信号。
-- 仓库文档语言：面向人的文档用中文，代码/注释/commit 用英文，agent 文档（AGENTS/skills/DOCUMENTATION.md）用英文。不再争论。
-- Lint 用 oxlint，不引入 eslint/biome：Rust 实现毫秒级、默认 correctness 规则够用，与 openchamber 经验一致；换引擎是产品决策，需 accepted issue。
-- AI/API 建 issue 必须显式带类型标签（bug/feature）：模板自动打标只在网页提交生效，gate 只认字面标签不做蕴含推理。(#11)
-- 质量门禁 = `bun run check`（tsc --noEmit + oxlint）；第一个测试框架的引入仍是 feature decision（先立 stance 再装）。
+- AI automation participates in development, but policy files (AGENTS.md, CONTRIBUTING.md, .github/workflows, .agents/**) are human-review only — automation does not approve changes to its own rules.
+- AI review verdicts are advisory; only the maintainer merges. `review:ready` is the only ready signal.
+- Repository language: human-facing docs and GitHub text in Chinese; code, comments, and commits in English; agent-facing documents (AGENTS/skills/DOCUMENTATION.md) in English.
+- Lint is oxlint; no eslint/biome: millisecond runs, correctness defaults suffice. Swapping engines is a product decision needing an accepted issue.
+- Issues created by AI/API must carry an explicit type label (bug/feature): the intake gate reads literal labels, no implication reasoning. (#11)
+- Quality gate = `pnpm run check` (per-package tsc --noEmit + oxlint). The first test framework remains a feature decision (stance first, then install).
 
-## 历史立场（已否决的替代方案保留在条目内）
+## Product direction
 
-- Tailwind 4 通过 `@tailwindcss/vite` 插件集成，不用 postcss 配置文件：v4 的官方 Vite 路径更简单，配置文件是 v3 遗留方式。
-- TypeScript 用单一 tsconfig + `tsc --noEmit`，不用 project references：单包规模下 references 只增加构建复杂度，无收益。
+- This repository builds a marketplace system for small apps/features: the homepage is a search-first launcher, and small apps plug into it as first-class entries. (#23)
+- Keyboard-first: every page is fully usable through shortcuts; each app owns its own shortcut set. (#23)
+
+## Rejected alternatives (kept inside entries)
+
+- Tailwind 4 integrates via `@tailwindcss/vite`, no postcss/tailwind config file: v4's official Vite path is simpler; a config file is v3-era cache that rots.
+- Bun was the pre-monorepo template's package manager and script runtime; superseded by pnpm when the marketplace re-platformed. (#23)
